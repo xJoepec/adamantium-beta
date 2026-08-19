@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#161410" />
+  <meta name="description" content="Adamantium beta — inverse Maxwell design on Apple silicon." />
+  <title>Adamantium β — inverse Maxwell design</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%23161410'/%3E%3Cpath d='M13 48 27 14h10l14 34h-9l-3-8H25l-3 8Zm15-16h8l-4-11Z' fill='%23c9854a'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Syne:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="/instrument.js" defer></script>
+  <script src="/lab.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <h1>Adamantium <span>beta</span></h1>
+    <p>2D TM Maxwell inverse design. Objective is worst-corner port flux over the band and etch corners.</p>
+    <div class="chip" id="chip" title="Active compute backend"><i></i><span>backend…</span></div>
+  </header>
+
+  <nav class="control-bar" aria-label="Design controls">
+    <div class="seg" id="devices" aria-label="Device"></div>
+    <label>λ <span>(µm)</span><input id="lam" type="number" min="0.4" max="20" step="0.01" value="1.55" /></label>
+    <label>n<sub>core</sub><input id="ncore" type="number" min="1" max="5" step="0.05" value="2.80" /></label>
+    <label>steps<input id="steps" type="number" min="1" max="500" step="1" value="16" /></label>
+    <button type="button" class="go" id="run">Run design</button>
+    <button type="button" class="stop" id="stop" disabled>Stop</button>
+
+    <details class="verification" id="verification">
+      <summary>verify <span>+</span></summary>
+      <div class="verification-menu">
+        <div class="verification-head">
+          <strong>Strict verification</strong>
+          <small>Run after fabrication snap</small>
+        </div>
+        <label class="check"><input id="verify-run" type="checkbox" /> <span>Verify this design</span></label>
+        <div class="verification-grid">
+          <label>bandwidth <span>(µm)</span><input id="span" type="number" min="0" max="2" step="0.01" value="0.10" /></label>
+          <label>spectral points<input id="spectrum-points" type="number" min="1" max="21" step="2" value="5" /></label>
+          <label>etch bias <span>(±µm)</span><input id="etch-bias" type="number" min="0" max="0.5" step="0.01" value="0.02" /></label>
+          <label>index drift <span>(±n)</span><input id="index-delta" type="number" min="0" max="0.5" step="0.01" value="0.02" /></label>
+          <label>minimum feature <span>(µm)</span><input id="min-feature" type="number" min="0" max="2" step="0.01" value="0.10" /></label>
+        </div>
+        <label class="check"><input id="crosscheck" type="checkbox" checked /> <span>Independent JAX cross-check</span></label>
+      </div>
+    </details>
+
+    <details class="lab-control" id="lab">
+      <summary>lab <span>+</span></summary>
+      <div class="lab-drawer" id="lab-drawer">
+        <div class="lab-rail">
+          <div class="lab-tabs" role="tablist" aria-label="Lab instrument">
+            <button type="button" id="tab-inspect" role="tab" aria-selected="true" aria-controls="inspect-panel" data-lab-tab="inspect">Inspect</button>
+            <button type="button" id="tab-monitor" role="tab" aria-selected="false" aria-controls="monitor-panel" data-lab-tab="monitor">Monitor</button>
+            <button type="button" id="tab-runs" role="tab" aria-selected="false" aria-controls="runs-panel" data-lab-tab="runs">Runs</button>
+            <button type="button" id="tab-campaign" role="tab" aria-selected="false" aria-controls="campaign-panel" data-lab-tab="campaign">Campaign</button>
+          </div>
+          <p id="lab-context">Linked field inspection · click-drag either aperture to probe</p>
+          <button type="button" class="lab-close" id="lab-close" aria-label="Close lab drawer">close ×</button>
+        </div>
+
+        <section class="lab-panel inspect-panel" id="inspect-panel" role="tabpanel" aria-labelledby="tab-inspect">
+          <fieldset class="instrument-group" id="material-layers">
+            <legend>MASK APERTURE</legend>
+            <label><input type="radio" name="material-layer" value="epsilon" checked /> material ε</label>
+            <label><input type="radio" name="material-layer" value="binary" /> fabricated</label>
+            <label><input type="radio" name="material-layer" value="sensor" /> error sensor</label>
+            <label><input type="radio" name="material-layer" value="trust" /> Trust Field</label>
+          </fieldset>
+
+          <fieldset class="instrument-group" id="field-layers">
+            <legend>FIELD APERTURE</legend>
+            <label><input type="radio" name="field-layer" value="field_abs" checked /> |Ez|</label>
+            <label><input type="radio" name="field-layer" value="field_phase" /> phase / π</label>
+          </fieldset>
+
+          <fieldset class="instrument-group overlays" id="view-overlays">
+            <legend>OVERLAYS</legend>
+            <label><input type="checkbox" value="ports" checked /> ports</label>
+            <label><input type="checkbox" value="pml" /> PML</label>
+            <label><input type="checkbox" value="grid" /> grid</label>
+            <label><input type="checkbox" value="probe" checked /> probe</label>
+          </fieldset>
+
+          <div class="probe-readout" aria-live="polite">
+            <h4>CURSOR</h4>
+            <dl>
+              <div><dt>x / y</dt><dd><output id="cursor-xy">—</output></dd></div>
+              <div><dt>i / j</dt><dd><output id="cursor-ij">—</output></dd></div>
+              <div><dt>active</dt><dd><output id="cursor-value">—</output></dd></div>
+              <div><dt>|Ez| / φ</dt><dd><output id="cursor-field">—</output></dd></div>
+            </dl>
+          </div>
+
+          <div class="mini-chart probe-instrument">
+            <div class="instrument-head">
+              <div><h4>LINE PROBE</h4><output id="probe-meta">drag across an aperture</output></div>
+              <div class="mini-actions">
+                <button type="button" id="probe-clear">clear</button>
+                <button type="button" id="probe-export" disabled>CSV</button>
+              </div>
+            </div>
+            <canvas id="probe-chart" aria-label="Line probe field trace"></canvas>
+          </div>
+        </section>
+
+        <section class="lab-panel monitor-panel" id="monitor-panel" role="tabpanel" aria-labelledby="tab-monitor" hidden>
+          <fieldset class="instrument-group monitor-series" id="monitor-series">
+            <legend>SERIES</legend>
+            <label><input type="checkbox" value="loss" checked /> loss</label>
+            <label><input type="checkbox" value="residual" /> residual</label>
+            <label><input type="checkbox" value="ms" /> step time</label>
+            <label><input type="checkbox" value="primary_dB" checked /> primary dB</label>
+            <label><input type="checkbox" value="Pin" /> incident flux</label>
+          </fieldset>
+          <div class="monitor-controls">
+            <label>scale<select id="monitor-scale"><option value="linear">linear</option><option value="log">log |x|</option></select></label>
+            <label>EMA window<input id="monitor-ema" type="number" min="1" max="200" step="1" value="8" /></label>
+            <button type="button" id="monitor-reset">reset range</button>
+            <button type="button" id="monitor-export">CSV</button>
+          </div>
+          <div class="mini-chart monitor-instrument">
+            <div class="instrument-head">
+              <div><h4>RUN HISTORY</h4><output id="monitor-meta">waiting for samples</output></div>
+              <output id="monitor-stats">μ — · σ —</output>
+            </div>
+            <canvas id="monitor-chart" aria-label="Selectable run monitor variables"></canvas>
+            <div class="chart-legend" id="monitor-legend"></div>
+          </div>
+        </section>
+
+        <section class="lab-panel runs-panel" id="runs-panel" role="tabpanel" aria-labelledby="tab-runs" hidden>
+          <div class="runs-toolbar">
+            <div><h4>RUN DATABASE</h4><output id="runs-meta">local session</output></div>
+            <button type="button" id="runs-refresh">refresh</button>
+            <button type="button" id="runs-compare" disabled>compare selected</button>
+          </div>
+          <div class="table-wrap run-table-wrap">
+            <table id="run-table">
+              <thead><tr><th aria-label="Compare"></th><th>run</th><th>device</th><th>state</th><th>λ</th><th>primary</th><th>residual</th><th>progress</th></tr></thead>
+              <tbody id="run-rows"><tr><td colspan="8" class="empty-cell">No run records loaded.</td></tr></tbody>
+            </table>
+          </div>
+          <aside class="run-detail" id="run-detail">
+            <div class="instrument-head"><div><h4>SELECTED RUN</h4><output id="selected-run">—</output></div></div>
+            <div class="resume-control">
+              <label>additional steps<input id="resume-steps" type="number" min="1" max="5000" step="1" value="16" /></label>
+              <button type="button" id="resume-run" disabled>resume</button>
+            </div>
+            <div class="artifact-list" id="artifact-list"><p>No materialized artifacts.</p></div>
+          </aside>
+          <output class="comparison" id="compare-output">Select two completed runs to compare.</output>
+        </section>
+
+        <section class="lab-panel campaign-panel" id="campaign-panel" role="tabpanel" aria-labelledby="tab-campaign" hidden>
+          <div class="campaign-builder">
+            <label>devices<input id="campaign-devices" type="text" value="bend" placeholder="bend,lens" /></label>
+            <label>wavelengths <span>(µm)</span><input id="campaign-wavelengths" type="text" value="1.31,1.55" /></label>
+            <label>core indices<input id="campaign-indices" type="text" value="2.8" /></label>
+            <label>seeds<input id="campaign-seeds" type="text" value="0" /></label>
+            <label>steps<input id="campaign-steps" type="number" min="1" max="500" step="1" value="16" /></label>
+          </div>
+          <div class="campaign-actions">
+            <button type="button" id="campaign-preview">preview matrix</button>
+            <button type="button" class="go" id="campaign-run">run campaign</button>
+            <button type="button" id="campaign-stop" disabled>stop pending</button>
+            <button type="button" id="campaign-export" disabled>export</button>
+            <output id="campaign-summary">2 cases · serialized local execution</output>
+          </div>
+          <div class="table-wrap campaign-table-wrap">
+            <table id="campaign-table">
+              <thead><tr><th>#</th><th>device</th><th>λ</th><th>n</th><th>seed</th><th>state</th><th aria-sort="none"><button type="button" id="sort-campaign-primary" data-campaign-sort="primary_dB">primary</button></th><th aria-sort="none"><button type="button" id="sort-campaign-residual" data-campaign-sort="residual">residual</button></th><th aria-sort="none"><button type="button" id="sort-campaign-duration" data-campaign-sort="duration_ms">duration</button></th></tr></thead>
+              <tbody id="campaign-rows"><tr><td colspan="9" class="empty-cell">Preview the matrix before submitting it.</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </details>
+
+    <button type="button" class="export" id="exp" disabled>Export JSON</button>
+  </nav>
+
+  <main id="workbench">
+    <section class="view" aria-labelledby="mask-title">
+      <div class="view-head"><h2 id="mask-title">MASK</h2><output id="mask-meta">ε / material</output></div>
+      <canvas id="mask" aria-label="Material mask"></canvas>
+    </section>
+
+    <section class="view" aria-labelledby="field-title">
+      <div class="view-head"><h2 id="field-title">|E<sub>z</sub>|</h2><output id="field-meta">normalized field</output></div>
+      <canvas id="field" aria-label="Electric field magnitude"></canvas>
+    </section>
+
+    <div class="dock">
+      <section id="throughput">
+        <h3>THROUGHPUT</h3>
+        <div class="big" id="tdB">—<small>dB</small></div>
+        <p class="note" id="vs">As-drawn comparison appears after the first solve.</p>
+      </section>
+
+      <section id="ports-panel">
+        <div class="dock-head"><h3>PORTS</h3><output id="objective">objective / waiting</output></div>
+        <div class="ports" id="ports"><p class="note">No flux readings yet.</p></div>
+        <canvas class="spark" id="spark" aria-label="Optimization objective trajectory"></canvas>
+      </section>
+
+      <section id="solve-panel">
+        <div class="dock-head"><h3>SOLVE</h3><span class="state" id="state">PREVIEW</span></div>
+        <p class="note" id="solve">Solving the as-drawn waveguide.</p>
+        <p class="micro" id="solve-detail">Local run · no design steps yet</p>
+      </section>
+    </div>
+  </main>
+
+  <output class="toast" id="toast" role="status" aria-live="polite"></output>
+</body>
+</html>

@@ -1,0 +1,5 @@
+include CHANGELOG.md
+include NOTICE
+recursive-include web *
+recursive-include tests *.py *.cjs
+recursive-include docs *.md

@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+build/
+dist/
+.pytest_cache/
+
+# Generated run artifacts
+out/
+runs/
+output/
+
+# Tooling scratch
+.playwright-cli/
+.playwright-mcp/
+.claude/settings.local.json
+
+# macOS
+.DS_Store

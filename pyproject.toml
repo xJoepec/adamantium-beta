@@ -1,0 +1,72 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "adamantium"
+version = "0.3.0b1"
+description = "Apple-silicon-native inverse design and verification for integrated photonics"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Joe Pecoraro", email = "joe.a.pecoraro@gmail.com" }]
+keywords = [
+  "photonics",
+  "inverse-design",
+  "nanophotonics",
+  "fdfd",
+  "maxwell",
+  "adjoint",
+  "topology-optimization",
+  "apple-silicon",
+  "mlx",
+  "metal",
+  "jax",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Science/Research",
+  "Operating System :: MacOS :: MacOS X",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering :: Physics",
+]
+dependencies = [
+  "jax>=0.4.30",
+  "numpy>=1.26",
+  "mlx>=0.25; sys_platform == 'darwin'",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+docs = ["matplotlib>=3.8", "pillow>=10"]
+
+[project.urls]
+Homepage = "https://github.com/xJoepec/adamantium-beta"
+Repository = "https://github.com/xJoepec/adamantium-beta"
+Issues = "https://github.com/xJoepec/adamantium-beta/issues"
+Changelog = "https://github.com/xJoepec/adamantium-beta/blob/main/CHANGELOG.md"
+
+[project.scripts]
+adamantium = "adamantium.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["adamantium"]
+
+[tool.setuptools.data-files]
+"share/adamantium/web" = [
+  "web/index.html",
+  "web/styles.css",
+  "web/instrument.js",
+  "web/lab.js",
+  "web/app.js",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
